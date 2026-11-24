@@ -13,9 +13,10 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 COPY app ./app
 # Grupo 1001 = grupo del volumen documental (backend y rpa-worker). El backend guarda los archivos
 # con 0640, así que el OCR los lee por pertenecer al grupo, sin abrirlos a otros usuarios (HU-21).
-RUN groupadd -g 1001 documentos \
-    && useradd -r -u 1002 -G documentos ia \
-    && chmod -R a+rX /opt/modelos
+RUN groupadd -g 1001 documentos     && useradd -r -u 1002 -G documentos ia     && chmod -R a+rX /opt/modelos
+# Modelos predictivos entrenados (volumen "modelos-ia"): el usuario ia debe poder escribir en él
+RUN mkdir -p /var/lib/modelos-ia && chown ia /var/lib/modelos-ia
+ENV MODELOS_DIR=/var/lib/modelos-ia
 USER ia
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
