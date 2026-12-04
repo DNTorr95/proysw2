@@ -8,10 +8,13 @@ import bo.edu.uagrm.psicologia.comun.web.Pagina;
 import bo.edu.uagrm.psicologia.documental.dto.DocumentalDtos.ArchivoDto;
 import bo.edu.uagrm.psicologia.documental.modelo.ArchivoAdjunto;
 import bo.edu.uagrm.psicologia.documental.repositorio.ArchivoAdjuntoRepository;
+import bo.edu.uagrm.psicologia.institucional.repositorio.TrabajoGradoRepository;
+import bo.edu.uagrm.psicologia.ocr.ExtraccionOcrRepository;
 import bo.edu.uagrm.psicologia.seguridad.servicio.UsuarioActual;
 import bo.edu.uagrm.psicologia.seguridad.servicio.UsuarioAutenticado;
 import bo.edu.uagrm.psicologia.tramites.modelo.DocumentoTramite;
 import bo.edu.uagrm.psicologia.tramites.repositorio.DocumentoTramiteRepository;
+import bo.edu.uagrm.psicologia.seguridad.repositorio.TransferenciaAutoridadRepository;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,15 +39,23 @@ public class DocumentoService {
 
     private final ArchivoAdjuntoRepository archivos;
     private final DocumentoTramiteRepository documentosTramite;
+    private final TrabajoGradoRepository trabajosGrado;
+    private final ExtraccionOcrRepository extraccionesOcr;
     private final AlmacenamientoService almacenamiento;
     private final AuditoriaService auditoria;
+    private final TransferenciaAutoridadRepository transferencias;
 
     public DocumentoService(ArchivoAdjuntoRepository archivos, DocumentoTramiteRepository documentosTramite,
-                            AlmacenamientoService almacenamiento, AuditoriaService auditoria) {
+                            TrabajoGradoRepository trabajosGrado, ExtraccionOcrRepository extraccionesOcr,
+                            AlmacenamientoService almacenamiento, AuditoriaService auditoria,
+                            TransferenciaAutoridadRepository transferencias) {
         this.archivos = archivos;
         this.documentosTramite = documentosTramite;
+        this.trabajosGrado = trabajosGrado;
+        this.extraccionesOcr = extraccionesOcr;
         this.almacenamiento = almacenamiento;
         this.auditoria = auditoria;
+        this.transferencias = transferencias;
     }
 
     /** Guarda el archivo en el volumen y registra sus metadatos. Si la transacción falla, el archivo se borra. */
@@ -125,6 +136,15 @@ public class DocumentoService {
         if (documentosTramite.existsByArchivoId(id)) {
             throw new NegocioException(HttpStatus.CONFLICT, "El documento está registrado como requisito de un trámite y no puede eliminarse");
         }
+        if (transferencias.existsByIdArchivoRespaldo(id)) {
+            throw new NegocioException(HttpStatus.CONFLICT, "El documento es el respaldo de una transferencia de autoridad y no puede eliminarse");
+        }
+        if (trabajosGrado.existsByArchivoId(id)) {
+            throw new NegocioException(HttpStatus.CONFLICT, "El documento es el archivo de un trabajo de grado y no puede eliminarse");
+        }
+        // El texto extraído por OCR se obtuvo de este archivo: sin el archivo no tiene sentido conservarlo
+        extraccionesOcr.findByIdArchivo(id).ifPresent(extraccionesOcr::delete);
+        extraccionesOcr.flush();
         archivos.delete(a);
         String ruta = a.getRuta();
         // El archivo físico se borra solo si la transacción se confirma
@@ -148,6 +168,10 @@ public class DocumentoService {
                 && (u.tienePermiso("CONSULTAR_CORRESPONDENCIA") || u.tienePermiso("GESTIONAR_CORRESPONDENCIA"))) return;
         if (a.getIdExpediente() != null
                 && (u.tienePermiso("CONSULTAR_EXPEDIENTES") || u.tienePermiso("GESTIONAR_EXPEDIENTES"))) return;
+        if (transferencias.existsByIdArchivoRespaldo(a.getId())) {
+            if (u.tienePermiso("TRANSFERIR_AUTORIDAD")) return;
+            throw new NegocioException(HttpStatus.FORBIDDEN, "No tiene permiso para acceder a este documento");
+        }
         List<DocumentoTramite> enTramites = documentosTramite.findByArchivoId(a.getId());
         if (!enTramites.isEmpty() && (u.tienePermiso("CONSULTAR_TRAMITES") || u.tienePermiso("GESTIONAR_REQUISITOS"))) return;
         throw new NegocioException(HttpStatus.FORBIDDEN, "No tiene permiso para acceder a este documento");
