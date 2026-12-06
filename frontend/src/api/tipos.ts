@@ -129,6 +129,24 @@ export interface CorrespondenciaDetalle {
   seguimiento: Seguimiento[];
 }
 
+/** HU-06: vínculo entre un oficio original y su respuesta o reiteración, visto desde un oficio. */
+export type TipoVinculo = "RESPUESTA" | "REITERACION";
+
+export interface VinculoCorrespondencia {
+  id: number;
+  tipo: TipoVinculo;
+  /** VINCULADO: el otro oficio es la respuesta/reiteración de este · ORIGINAL: el otro es el oficio original. */
+  sentido: "VINCULADO" | "ORIGINAL";
+  idCorrespondencia: number;
+  codigo: string;
+  asunto: string;
+  tipoOficio: TipoCorrespondencia;
+  fechaDocumento: string;
+  estado: EstadoCorrespondencia;
+  fecha: string;
+  registradoPor: string;
+}
+
 export interface Requisito {
   id: number;
   descripcion: string;
@@ -575,6 +593,8 @@ export interface Transferencia {
   fechaFin: string | null;
   estado: string;
   activaHoy: boolean;
+  /** Documento escaneado de respaldo (resolución, memorándum), si se adjuntó. */
+  respaldo: Archivo | null;
 }
 
 // ---------- Iteración 5: inteligencia, reportes y alertas ----------
@@ -607,6 +627,13 @@ export interface AnalisisPredictivo {
   historicos: number; demoradosHistoricos: number; exactitud: number | null; modelo: string; evaluados: number;
   alertasCreadas: number; alertasActualizadas: number;
   riesgos: { idTramite: number; numero: string; tipo: string; estudiante: string; estado: string; fechaLimite: string; probabilidad: number; nivel: string }[];
+  /** Versión del modelo usada; reentrenado indica si se entrenó en este análisis. */
+  version: number; fechaEntrenamiento: string; reentrenado: boolean;
+}
+
+export interface ModeloPredictivo {
+  version: number; algoritmo: string; fechaEntrenamiento: string; ejemplos: number; demorados: number;
+  exactitud: number | null; hashSha256: string | null; idUsuario: number | null; vigente: boolean;
 }
 
 export interface DocumentoOcr { archivo: Archivo; estadoOcr: "PENDIENTE" | "EXTRAIDO" | "VALIDADO"; confianza: number | null; validado: boolean }
